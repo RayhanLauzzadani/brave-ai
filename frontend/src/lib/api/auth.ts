@@ -6,6 +6,25 @@
 import { AuthResponse, LoginCredentials, User } from "@/lib/types";
 import { apiClient } from "@/lib/api/client";
 
+async function authRequest<T>(endpoint: string, init?: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    return await apiClient<T>(endpoint, {
+      ...init,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (controller.signal.aborted || error instanceof TypeError) {
+      throw new Error("Koneksi ke server terganggu. Silakan coba lagi.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Login with email and password.
  * The backend sets an HttpOnly session cookie on success.
@@ -13,7 +32,7 @@ import { apiClient } from "@/lib/api/client";
 export async function login(
   credentials: LoginCredentials
 ): Promise<AuthResponse> {
-  return apiClient<AuthResponse>("/auth/login", {
+  return authRequest<AuthResponse>("/auth/login", {
     method: "POST",
     body: JSON.stringify(credentials),
   });
@@ -21,7 +40,7 @@ export async function login(
 
 /** Logout from the current backend session. */
 export async function logout(): Promise<void> {
-  await apiClient<void>("/auth/logout", {
+  await authRequest<void>("/auth/logout", {
     method: "POST",
   });
 }
@@ -29,7 +48,7 @@ export async function logout(): Promise<void> {
 /** Get current user session. */
 export async function getUser(): Promise<User | null> {
   try {
-    return await apiClient<User>("/auth/me");
+    return await authRequest<User>("/auth/me");
   } catch {
     return null;
   }

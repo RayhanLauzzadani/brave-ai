@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { getUser, logout as logoutApi } from "@/lib/api/auth";
+import { useAlertStore } from "@/lib/stores/alert-store";
 import type { User } from "@/lib/types";
 
 interface AuthState {
@@ -6,17 +8,20 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   hasHydrated: boolean;
+  logoutStatus: "idle" | "pending" | "failed" | "done";
   login: (user: User) => void;
-  restoreSession: (user: User | null) => void;
-  logout: () => void;
-  setLoading: (loading: boolean) => void;
+  restoreSession: () => Promise<void>;
+  logout: () => Promise<void>;
+  expireSession: () => void;
+  dismissLogoutError: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
-  isLoading: true,
+  isLoading: false,
   hasHydrated: false,
+  logoutStatus: "idle",
 
   login: (user) =>
     set({
@@ -24,23 +29,36 @@ export const useAuthStore = create<AuthState>((set) => ({
       isAuthenticated: true,
       isLoading: false,
       hasHydrated: true,
+      logoutStatus: "idle",
     }),
 
-  restoreSession: (user) =>
-    set({
-      user,
-      isAuthenticated: Boolean(user),
-      isLoading: false,
-      hasHydrated: true,
-    }),
+  restoreSession: async () => {
+    if (get().hasHydrated || get().isLoading) return;
+    set({ isLoading: true });
+    const user = await getUser();
+    // An explicit login can finish while the initial /me is still in flight.
+    if (get().hasHydrated) return;
+    set({ user, isAuthenticated: Boolean(user), isLoading: false, hasHydrated: true });
+  },
 
-  logout: () =>
-    set({
-      user: null,
-      isAuthenticated: false,
-      isLoading: false,
-      hasHydrated: true,
-    }),
+  logout: async () => {
+    if (!get().user || get().logoutStatus === "pending") return;
+    set({ logoutStatus: "pending" });
+    try {
+      await logoutApi();
+    } catch {
+      set({ logoutStatus: "failed" });
+      return;
+    }
+    useAlertStore.getState().clearAlerts();
+    set({ user: null, isAuthenticated: false, logoutStatus: "done" });
+  },
 
-  setLoading: (isLoading) => set({ isLoading }),
+  expireSession: () => {
+    if (!get().user || get().logoutStatus === "pending") return;
+    useAlertStore.getState().clearAlerts();
+    set({ user: null, isAuthenticated: false, logoutStatus: "idle" });
+  },
+
+  dismissLogoutError: () => set({ logoutStatus: "idle" }),
 }));

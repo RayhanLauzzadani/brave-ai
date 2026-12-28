@@ -1,10 +1,6 @@
 "use client";
 
-import { useState } from "react";
 import { Loader2, LogOut } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { logout as logoutApi } from "@/lib/api/auth";
-import { useAlertStore } from "@/lib/stores/alert-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { cn } from "@/lib/utils";
 
@@ -19,26 +15,8 @@ export function LogoutButton({
   label = "Keluar",
   compact = false,
 }: LogoutButtonProps) {
-  const router = useRouter();
-  const clearAlerts = useAlertStore((state) => state.clearAlerts);
-  const clearSession = useAuthStore((state) => state.logout);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-
-    try {
-      await logoutApi();
-    } catch {
-      // Local session must still be cleared when the API is unavailable.
-    } finally {
-      clearAlerts();
-      clearSession();
-      router.replace("/login");
-      router.refresh();
-    }
-  };
+  const handleLogout = useAuthStore((state) => state.logout);
+  const isLoggingOut = useAuthStore((state) => state.logoutStatus === "pending");
 
   return (
     <button

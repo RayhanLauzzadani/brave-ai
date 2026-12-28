@@ -10,7 +10,7 @@ import { Shield, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getUser, login } from "@/lib/api/auth";
+import { login } from "@/lib/api/auth";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
 const loginSchema = z.object({
@@ -27,11 +27,10 @@ function getSafeNextPath() {
 
   const nextPath = new URLSearchParams(window.location.search).get("next");
 
-  if (!nextPath || !nextPath.startsWith("/") || nextPath.startsWith("//")) {
-    return "/live-view";
-  }
-
-  return nextPath;
+  const path = nextPath?.split(/[?#]/, 1)[0];
+  return nextPath && path && ["/live-view", "/rekaman", "/laporan", "/settings"].includes(path)
+    ? nextPath
+    : "/live-view";
 }
 
 export default function LoginPage() {
@@ -44,9 +43,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (hasHydrated) return;
-    void getUser().then(restoreSession);
-  }, [hasHydrated, restoreSession]);
+    void restoreSession();
+  }, [restoreSession]);
 
   useEffect(() => {
     if (!hasHydrated || !isAuthenticated) return;
@@ -68,7 +66,6 @@ export default function LoginPage() {
     try {
       const res = await login(data);
       authLogin(res.user);
-      router.replace(getSafeNextPath());
     } catch (err) {
       setError(
         err instanceof Error
@@ -181,10 +178,10 @@ export default function LoginPage() {
 
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isAuthenticated}
               className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold h-11 rounded-xl transition-all duration-200"
             >
-              {isSubmitting ? (
+              {isSubmitting || isAuthenticated ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Memproses...

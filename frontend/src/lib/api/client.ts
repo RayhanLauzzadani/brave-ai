@@ -30,12 +30,16 @@ function getWsBaseUrl() {
 
 export const WS_URL = getWsBaseUrl();
 
+// Responses from an earlier session must not sign out a newly logged-in user.
+let sessionVersion = 0;
+
 /** Base API client with JSON handling and FastAPI-style error messages. */
 export async function apiClient<T>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
   const url = `${getApiBaseUrl()}${endpoint}`;
+  const requestVersion = sessionVersion;
 
   const response = await fetch(url, {
     ...options,
@@ -61,12 +65,17 @@ export async function apiClient<T>(
     if (
       response.status === 401
       && typeof window !== "undefined"
-      && endpoint !== "/auth/login"
+      && !endpoint.startsWith("/auth/")
+      && requestVersion === sessionVersion
     ) {
       window.dispatchEvent(new CustomEvent("brave-ai:unauthorized"));
     }
 
     throw new Error(message);
+  }
+
+  if (endpoint === "/auth/login" || endpoint === "/auth/logout") {
+    sessionVersion += 1;
   }
 
   if (response.status === 204) {

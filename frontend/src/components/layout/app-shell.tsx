@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BellRing, Volume2 } from "lucide-react";
+import { BellRing, Volume2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { MobileBottomNav } from "./mobile-nav";
 import { getAlerts, subscribeAlerts } from "@/lib/api/alerts";
-import { getUser } from "@/lib/api/auth";
 import {
   playIncidentAlarm,
   unlockNotificationSound,
@@ -25,12 +24,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const alerts = useAlertStore((state) => state.alerts);
   const setAlerts = useAlertStore((state) => state.setAlerts);
   const addAlert = useAlertStore((state) => state.addAlert);
-  const clearAlerts = useAlertStore((state) => state.clearAlerts);
   const user = useAuthStore((state) => state.user);
   const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const restoreSession = useAuthStore((state) => state.restoreSession);
-  const clearSession = useAuthStore((state) => state.logout);
+  const expireSession = useAuthStore((state) => state.expireSession);
+  const logout = useAuthStore((state) => state.logout);
+  const logoutStatus = useAuthStore((state) => state.logoutStatus);
+  const dismissLogoutError = useAuthStore((state) => state.dismissLogoutError);
   const soundEnabled = useNotificationPreferencesStore(
     (state) => state.soundEnabled,
   );
@@ -43,25 +44,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [soundBlocked, setSoundBlocked] = useState(false);
 
   useEffect(() => {
-    if (hasHydrated) return;
-    void getUser().then(restoreSession);
-  }, [hasHydrated, restoreSession]);
+    void restoreSession();
+  }, [restoreSession]);
 
   useEffect(() => {
-    const handleUnauthorized = () => {
-      clearAlerts();
-      clearSession();
-    };
-    window.addEventListener("brave-ai:unauthorized", handleUnauthorized);
+    window.addEventListener("brave-ai:unauthorized", expireSession);
     return () => {
-      window.removeEventListener("brave-ai:unauthorized", handleUnauthorized);
+      window.removeEventListener("brave-ai:unauthorized", expireSession);
     };
-  }, [clearAlerts, clearSession]);
+  }, [expireSession]);
 
   useEffect(() => {
     if (!hasHydrated || isAuthenticated) return;
-    router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-  }, [hasHydrated, isAuthenticated, pathname, router]);
+    const next = pathname + window.location.search;
+    router.replace(logoutStatus === "done" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
+  }, [hasHydrated, isAuthenticated, logoutStatus, pathname, router]);
 
   useEffect(() => {
     if (!hasHydrated || !isAuthenticated || !user) return;
@@ -180,6 +177,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 p-4 pb-20 pwa:p-6 lg:pb-6">{children}</main>
       </div>
       <MobileBottomNav />
+
+      {logoutStatus === "failed" && (
+        <div role="alert" className="fixed inset-x-3 top-4 z-[100] mx-auto flex max-w-md items-center gap-3 rounded-lg border border-red-200 bg-white px-4 py-3 text-sm text-red-800 shadow-lg">
+          <span className="flex-1">Belum berhasil keluar. Periksa koneksi internet.</span>
+          <button type="button" onClick={() => void logout()} className="font-bold text-blue-700">
+            Coba lagi
+          </button>
+          <button type="button" onClick={dismissLogoutError} aria-label="Tutup pesan" className="p-1">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {(firstIncident || soundBlocked) && (
         <div className="fixed inset-x-3 bottom-[76px] z-[70] mx-auto flex max-w-md flex-col gap-2 lg:bottom-5 lg:left-auto lg:right-5 lg:mx-0">
