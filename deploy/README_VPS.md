@@ -10,11 +10,9 @@ Production stack runs fully on the VPS with Docker Compose:
 - MediaMTX for live stream/HLS/recording gateway
 - Recording worker for compressed 24-hour archives with 7-day retention
 
-Current VPS:
-
-```text
-148.230.103.197
-```
+Replace `<VPS_IP>` below with the public IPv4 address of the deployment server.
+When moving servers, update DNS, `WEBRTC_ADDITIONAL_HOSTS` on the VPS and the
+GitHub Actions deployment secrets together.
 
 Production domain:
 
@@ -29,11 +27,9 @@ In Domainesia, open `brave-ai.web.id`, then go to DNS management. Add/update thi
 ```text
 Type: A
 Name/Host: @
-Value/Target: 148.230.103.197
+Value/Target: <VPS_IP>
 TTL: default
 ```
-
-
 
 Wait for DNS propagation. It can be minutes, but sometimes takes longer.
 
@@ -46,30 +42,29 @@ nslookup brave-ai.web.id.
 The answer should include:
 
 ```text
-148.230.103.197
+<VPS_IP>
 ```
 
 ## 2. VPS firewall
 
-Run on the VPS as `root` if UFW is enabled:
+Allow these ports in the cloud firewall. If UFW is already enabled, also run on the VPS:
 
 ```bash
-ufw allow OpenSSH
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw allow 8554/tcp
-ufw allow 8888/tcp
-ufw allow 8889/tcp
-ufw allow 8189/udp
-ufw --force enable
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow from <PI_PUBLIC_IP> to any port 8554 proto tcp
+sudo ufw allow 8189/tcp
+sudo ufw allow 8189/udp
 ```
 
 Ports:
 
 - `80/443`: app + HTTPS certificate challenge through Caddy
-- `8554`: RTSP ingest to MediaMTX
-- `8888`: direct HLS fallback
-- `8889` and `8189/udp`: WebRTC foundation
+- `8554/tcp`: RTSP ingest. Restrict it to the publisher's public IP in the cloud firewall.
+- `8189/tcp` and `8189/udp`: WebRTC media
+- HLS, WebRTC signaling and playback use HTTPS through Caddy. Keep ports
+  `8888`, `8889`, `9996` and `9997` internal to Docker.
 
 ## 3. Production env on VPS
 
@@ -79,8 +74,13 @@ For domain HTTPS, set:
 
 ```bash
 cd /opt/brave-ai-cctv
-sed -i 's/^APP_HOST=.*/APP_HOST=brave-ai.web.id/' .env.production
+nano .env.production
 chmod 600 .env.production
+```
+
+```dotenv
+APP_HOST=brave-ai.web.id
+WEBRTC_ADDITIONAL_HOSTS=brave-ai.web.id,<VPS_IP>
 ```
 
 Do not change `POSTGRES_PASSWORD` after PostgreSQL has already been initialized unless you also update the database user password.
@@ -143,13 +143,13 @@ On every push to `main`, GitHub Actions will:
 Create these repository secrets in GitHub:
 
 ```text
-VPS_HOST=148.230.103.197
-VPS_USER=root
-VPS_SSH_KEY=<contents of C:\Users\Victus\.ssh\brave_ai_cctv_deploy>
+VPS_HOST=<VPS_IP>
+VPS_USER=ubuntu
+VPS_SSH_KEY=<private deployment key matching the public key installed for ubuntu>
 APP_DIR=/opt/brave-ai-cctv
 ```
 
-`VPS_USER` and `APP_DIR` are optional because the workflow defaults to `root` and `/opt/brave-ai-cctv`, but adding them keeps the setup explicit.
+Set `VPS_USER` explicitly. It must be able to run Docker and write to `APP_DIR`.
 
 Do not put `POSTGRES_PASSWORD` or `SECRET_KEY` in GitHub unless you intentionally want CI to manage the whole `.env.production` file. For this MVP, those secrets stay on the VPS.
 
@@ -170,7 +170,7 @@ lokal selama 7 hari. Karena snapshot pada VPS yang sama bukan backup terhadap
 kerusakan VPS, salin file terbaru ke laptop sebelum demo:
 
 ```powershell
-scp root@148.230.103.197:/opt/brave-ai-cctv/backups/postgres/brave-ai-<waktu>.dump .
+scp ubuntu@<VPS_IP>:/opt/brave-ai-cctv/backups/postgres/brave-ai-<waktu>.dump .
 ```
 
 Pemeriksaan storage hanya memberi status `AMAN`, `PERINGATAN`, atau `KRITIS`;
@@ -182,7 +182,7 @@ Arsip dan evidence clip aplikasi tetap dibersihkan otomatis setelah 7 hari.
 From a machine with FFmpeg:
 
 ```bash
-ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=30 -f lavfi -i anullsrc -c:v libx264 -preset veryfast -tune zerolatency -c:a aac -f rtsp rtsp://brave-ai.web.id:8554/camera-1
+ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=30 -f lavfi -i anullsrc -c:v libx264 -pix_fmt yuv420p -preset veryfast -tune zerolatency -c:a aac -f rtsp -rtsp_transport tcp rtsp://brave-ai.web.id:8554/camera-1
 ```
 
 Watch HLS through HTTPS:
@@ -197,10 +197,4 @@ Browser webcam publish through HTTPS:
 https://brave-ai.web.id/webrtc/camera-1/publish
 ```
 
-Use this for laptop/phone webcams that must be visible from other logged-in devices. The app's **Jadikan Kamera** button saves the camera as an HLS/MediaMTX source, then opens the matching `/webrtc/{path}/publish` page.
-
-Direct HLS fallback:
-
-```text
-http://brave-ai.web.id:8888/camera-1/index.m3u8
-```
+Use the same path for the publisher and player. Stop the test publisher before connecting a camera to that path.

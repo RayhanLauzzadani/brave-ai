@@ -53,7 +53,7 @@ services:
       API_PREFIX: /api
       DATABASE_URL: postgresql+asyncpg://brave:${POSTGRES_PASSWORD}@postgres:5432/brave_ai
       REDIS_URL: redis://redis:6379/0
-      CORS_ORIGINS: '["https://${APP_HOST:-brave-ai.web.id}","http://${APP_HOST:-brave-ai.web.id}","http://148.230.103.197"]'
+      CORS_ORIGINS: '["https://${APP_HOST:-brave-ai.web.id}"]'
       MEDIA_HLS_BASE_URL: https://${APP_HOST:-brave-ai.web.id}/hls
       MEDIA_HLS_PROBE_BASE_URL: http://mediamtx:8888
       MEDIA_PROBE_TIMEOUT_SECONDS: 5
@@ -166,14 +166,12 @@ services:
     image: bluenviron/mediamtx:latest
     container_name: brave-ai-mediamtx
     restart: unless-stopped
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${WEBRTC_ADDITIONAL_HOSTS:-${APP_HOST:-brave-ai.web.id}}
     ports:
       - "8554:8554"
-      - "8888:8888"
-      - "8889:8889"
       - "8189:8189" # WebRTC ICE TCP fallback
       - "8189:8189/udp"
-      - "9996:9996"
-      - "9997:9997"
     volumes:
       - ./media:/media:ro
       - ./media/recordings:/recordings

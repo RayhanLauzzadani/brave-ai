@@ -657,7 +657,7 @@ Untuk project ini:
 
 ```text
 Domain : brave-ai.web.id
-VPS    : 148.230.103.197
+VPS    : IP publik VPS yang sama dengan VPS_HOST di GitHub Actions
 ```
 
 ### 2. Siapkan file pengaturan production
@@ -672,6 +672,7 @@ Isi minimal:
 
 ```dotenv
 APP_HOST=brave-ai.web.id
+WEBRTC_ADDITIONAL_HOSTS=brave-ai.web.id,<IP_PUBLIK_VPS>
 POSTGRES_PASSWORD=ganti_dengan_password_database_yang_kuat
 SECRET_KEY=ganti_dengan_kunci_aplikasi_yang_panjang
 ADMIN_PASSWORD=ganti_dengan_password_admin
@@ -714,8 +715,8 @@ APP_DIR
 Nilai project saat ini:
 
 ```text
-VPS_HOST = 148.230.103.197
-VPS_USER = root
+VPS_HOST = <IP_PUBLIK_VPS>
+VPS_USER = ubuntu
 APP_DIR  = /opt/brave-ai-cctv
 ```
 
